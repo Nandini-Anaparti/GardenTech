@@ -1,0 +1,67 @@
+# reference: https://www.youtube.com/watch?v=jnKuUJFaV8w&ab_channel=Pino-tech
+# PINO-TECH - SoilWatch 10
+#  Raspberry Pi + ADS1115
+# adjusted to include solenoid 
+import time
+import board
+import busio
+import RPi.GPIO as GPIO  # Import GPIO library
+import adafruit_ads1x15.ads1115 as ADS
+from adafruit_ads1x15.analog_in import AnalogIn
+import pyrebase
+
+# Setup GPIO
+solenoid_pin = 17  # GPIO pin connected to the relay module
+GPIO.setmode(GPIO.BCM)  # Use BCM numbering
+GPIO.setup(solenoid_pin, GPIO.OUT)  # Set pin as an output
+GPIO.output(solenoid_pin, GPIO.LOW)  # Start with solenoid OFF
+
+# Initialize I2C and ADS1115
+i2cbus = busio.I2C(board.SCL, board.SDA)
+ads = ADS.ADS1115(i2cbus)
+ads.gain = 1  # Set gain for 3.3V sensors
+
+# Set analog channel
+ch0 = AnalogIn(ads, ADS.P0)
+
+# Firebase Configuration (Use correct API Key)
+config = {
+    "apiKey": "AIzaSyDklfPdWo12HtfSFoiJKLAr9SK8xwcPRn8",
+    "authDomain": "garden-tech-17708.firebaseapp.com",
+    "databaseURL": "https://garden-tech-17708-default-rtdb.firebaseio.com",
+    "storageBucket": "garden-tech-17708.appspot.com"
+}
+
+# Initialize Firebase
+firebase = pyrebase.initialize_app(config)
+db = firebase.database()
+
+# Define moisture threshold for watering (Adjust based on testing)
+MOISTURE_THRESHOLD = 30.0  # Example: If VWC < 30%, turn on solenoid
+
+while True:
+    # Calculate Volumetric Water Content (VWC)
+    vwc = 2.8432 * ch0.voltage**3 - 9.1993 * ch0.voltage**2 + 20.2553 * ch0.voltage - 4.1882
+    vwc = round(vwc, 2)  # Round to 2 decimal places
+
+    # Create data dictionary
+    data = {
+        "voltage": round(ch0.voltage, 3),
+        "vwc": vwc,
+        "solenoid_status": "ON" if vwc < MOISTURE_THRESHOLD else "OFF"
+    }
+
+    # Send data to Firebase
+    db.child("soil_moisture").child("1-set").set(data)
+    db.child("soil_moisture").child("2-push").push(data)
+
+    # Control solenoid valve based on moisture level
+    if vwc < MOISTURE_THRESHOLD:
+        GPIO.output(solenoid_pin, GPIO.HIGH)  # Turn ON solenoid (open valve)
+        print(f"SOIL DRY! Solenoid ON. VWC: {vwc}%")
+    else:
+        GPIO.output(solenoid_pin, GPIO.LOW)  # Turn OFF solenoid (close valve)
+        print(f"SOIL OK. Solenoid OFF. VWC: {vwc}%")
+
+    time.sleep(3)  # Wait before next reading
+

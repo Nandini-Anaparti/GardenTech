@@ -1,0 +1,97 @@
+import cv2
+import time
+from gpiozero import Servo
+from time import sleep
+import firebase_admin
+from firebase_admin import credentials, db
+
+# Servo setup
+servo1 = Servo(17)  # GPIO 17
+servo2 = Servo(27)  # GPIO 27
+
+def angle_to_value(angle):
+    """Convert angle (0-180) to servo value (-1 to 1)"""
+    return (angle / 90.0) - 1
+
+def smooth_move(servo, start_angle, end_angle, step=1, delay=0.02):
+    """Move servo slowly from start_angle to end_angle"""
+    if start_angle < end_angle:
+        angles = range(start_angle, end_angle + 1, step)
+    else:
+        angles = range(start_angle, end_angle - 1, -step)
+    
+    for angle in angles:
+        servo.value = angle_to_value(angle)
+        sleep(delay)
+
+# Firebase setup
+cred = credentials.Certificate("path/to/serviceAccountKey.json")
+firebase_admin.initialize_app(cred, {
+    'databaseURL': 'https://your-project-id.firebaseio.com/'
+})
+alert_ref = db.reference('alerts')
+
+# Load the class labels MobileNet SSD was trained on
+CLASSES = ["background", "aeroplane", "bicycle", "bird", "boat",
+           "bottle", "bus", "car", "cat", "chair", "cow", "diningtable",
+           "dog", "horse", "motorbike", "person", "pottedplant", "sheep",
+           "sofa", "train", "tvmonitor"]
+
+# Load our serialized model from disk
+net = cv2.dnn.readNetFromCaffe('MobileNetSSD_deploy.prototxt.txt', 
+                               'MobileNetSSD_deploy.caffemodel')
+
+# Start the camera
+camera = cv2.VideoCapture(0)
+time.sleep(2.0)
+
+print("System ready. Watching for pets...")
+
+while True:
+    ret, frame = camera.read()
+    if not ret:
+        continue
+
+    (h, w) = frame.shape[:2]
+    blob = cv2.dnn.blobFromImage(cv2.resize(frame, (300, 300)),
+                                 0.007843, (300, 300), 127.5)
+
+    net.setInput(blob)
+    detections = net.forward()
+
+    pet_detected = False
+
+    for i in range(detections.shape[2]):
+        confidence = detections[0, 0, i, 2]
+        if confidence > 0.5:
+            idx = int(detections[0, 0, i, 1])
+            label = CLASSES[idx]
+
+            if label in ["dog", "cat"]:
+                pet_detected = True
+                print(f"Pet detected: {label} with confidence {confidence:.2f}")
+                break
+
+    if pet_detected:
+        # Send alert to app
+        alert_ref.push({
+            'message': 'Pet detected!',
+            'timestamp': int(time.time())
+        })
+        print("Alert sent to app!")
+
+        # Move servos
+        smooth_move(servo1, 0, 90)
+        smooth_move(servo2, 180, 90)
+
+        print("Holding position for 30 seconds...")
+        sleep(30)
+
+        print("Returning to original positions...")
+        smooth_move(servo1, 90, 0)
+        smooth_move(servo2, 90, 180)
+
+        sleep(5)  # Cooldown
+
+camera.release()
+cv2.destroyAllWindows()

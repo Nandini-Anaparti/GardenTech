@@ -1,0 +1,58 @@
+#reference: https://learn.adafruit.com/tsl2561/python-circuitpython
+# SPDX-FileCopyrightText: 2021 ladyada for Adafruit Industries
+# SPDX-License-Identifier: MIT
+
+import time
+import board
+import busio
+import adafruit_tsl2561
+import pyrebase
+
+# Firebase configuration
+firebaseConfig = {
+    "apiKey": "AIzaSyDklfPdWo12HtfSFoiJKLAr9SK8xwcPRn8",
+    "authDomain": "garden-tech-17708.firebaseapp.com",
+    "databaseURL": "https://garden-tech-17708-default-rtdb.firebaseio.com/",
+    "storageBucket": "garden-tech-17708.appspot.com"
+}
+
+# Initialize Firebase
+firebase = pyrebase.initialize_app(firebaseConfig)
+db = firebase.database()
+
+# Create the I2C bus
+i2c = busio.I2C(board.SCL, board.SDA)
+
+# Create the TSL2561 instance
+tsl = adafruit_tsl2561.TSL2561(i2c)
+
+# Configure the sensor
+tsl.enabled = True
+time.sleep(1)
+tsl.gain = 0  # Gain: 0 = 1x, 1 = 16x
+tsl.integration_time = 1  # 0=13.7ms, 1=101ms, 2=402ms, 3=manual
+
+print("TSL2561 Sensor Initialized")
+
+while True:
+    # Read light sensor values
+    broadband = tsl.broadband
+    infrared = tsl.infrared
+    lux = tsl.lux
+
+    if lux is not None:
+        data = {
+            "lux": lux,
+            "broadband": broadband,
+            "infrared": infrared,
+            "timestamp": time.time()
+        }
+
+        # Upload data to Firebase
+        db.child("light_sensor_data").push(data)
+
+        print(f"Uploaded to Firebase: {data}")
+    else:
+        print("Lux value is None. Possible sensor underrange or overrange.")
+
+    time.sleep(3)  # Adjust sampling rate

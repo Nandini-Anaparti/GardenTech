@@ -1,0 +1,44 @@
+from gpiozero import MotionSensor, Servo
+from time import sleep
+
+# Setup the GPIO pins
+pir = MotionSensor(4)  # PIR motion sensor connected to GPIO 4
+servo1 = Servo(17)     # First servo on GPIO 17
+servo2 = Servo(27)     # Second servo on GPIO 27
+
+def angle_to_value(angle):
+    """Convert angle (0-180) to servo value (-1 to 1)"""
+    return (angle / 90.0) - 1
+
+def smooth_move(servo, start_angle, end_angle, step=1, delay=0.02):
+    """Move servo slowly from start_angle to end_angle"""
+    if start_angle < end_angle:
+        angles = range(start_angle, end_angle + 1, step)
+    else:
+        angles = range(start_angle, end_angle - 1, -step)
+    
+    for angle in angles:
+        servo.value = angle_to_value(angle)
+        sleep(delay)
+
+print("System ready. Waiting for motion...")
+
+while True:
+    pir.wait_for_motion()
+    print("Motion detected!")
+
+    # Move servos to target positions
+    smooth_move(servo1, 0, 90)
+    smooth_move(servo2, 180, 90)
+
+    # Wait for 30 seconds
+    print("Holding position for 30 seconds...")
+    sleep(30)
+
+    # Return servos to original positions
+    print("Returning to original positions...")
+    smooth_move(servo1, 90, 0)
+    smooth_move(servo2, 90, 180)
+
+    pir.wait_for_no_motion()
+    print("Motion ended. Waiting again...")
