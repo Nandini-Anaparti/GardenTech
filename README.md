@@ -161,7 +161,7 @@ This is beneficial for people who:
 ---
 
 ## Main Contributors:
-- Anastasia Il'Chuk  
+- Quinn Il'Chuk  
 - Nisini Perera  
 - Domenica Vizcaino  
 - Nandini Anaparti  
